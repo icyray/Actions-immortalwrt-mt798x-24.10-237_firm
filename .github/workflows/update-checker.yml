@@ -92,10 +92,13 @@ jobs:
       - name: Get commit hash
         id: get-hash
         run: |
-          repo_data=$(curl -s -L 'https://api.github.com/repos/${{ matrix.repo.repo }}/commits/${{ matrix.repo.branch }}')
+          repo_data=$(curl --fail-with-body --silent --show-error --location --retry 3 --retry-all-errors \
+            --header "Authorization: Bearer ${GITHUB_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            'https://api.github.com/repos/${{ matrix.repo.repo }}/commits/${{ matrix.repo.branch }}')
 
-          repo_hash=$(echo "$repo_data" | jq -n -R -r '[inputs] | join("\n") | fromjson? | .sha // empty')
-          repo_message=$(echo "$repo_data" | jq -n -R -r '[inputs] | join("\n") | fromjson? | .commit.message | select(type == "string") | split("\n")[0] // empty')
+          repo_hash=$(echo "$repo_data" | jq -e -r 'if type == "object" and (.sha | type == "string") then .sha else error("GitHub API response for repository commit was not a commit object") end')
+          repo_message=$(echo "$repo_data" | jq -r 'if type == "object" then (.commit.message // "" | select(type == "string") | split("\n")[0]) else "" end')
 
           echo "repo_hash=${repo_hash}" >> $GITHUB_OUTPUT
           echo "repo_message=${repo_message}" >> $GITHUB_OUTPUT
@@ -104,10 +107,13 @@ jobs:
         id: get-def-hash
         if: matrix.repo.defcfg
         run: |
-          def_data=$(curl -s -L 'https://api.github.com/repos/${{ matrix.repo.repo }}/commits?path=${{ matrix.repo.defcfg }}&sha=${{ matrix.repo.branch }}')
+          def_data=$(curl --fail-with-body --silent --show-error --location --retry 3 --retry-all-errors \
+            --header "Authorization: Bearer ${GITHUB_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            'https://api.github.com/repos/${{ matrix.repo.repo }}/commits?path=${{ matrix.repo.defcfg }}&sha=${{ matrix.repo.branch }}')
 
-          def_hash=$(echo "$def_data" | jq -n -R -r '[inputs] | join("\n") | fromjson? | .[0].sha // empty')
-          def_message=$(echo "$def_data" | jq -n -R -r '[inputs] | join("\n") | fromjson? | .[0].commit.message | select(type == "string") | split("\n")[0] // empty')
+          def_hash=$(echo "$def_data" | jq -r 'if type == "array" and length > 0 and (.[0] | type == "object") then (.[0].sha // "") else "" end')
+          def_message=$(echo "$def_data" | jq -r 'if type == "array" and length > 0 and (.[0] | type == "object") then (.[0].commit.message // "" | select(type == "string") | split("\n")[0]) else "" end')
 
           echo "def_hash=${def_hash}" >> $GITHUB_OUTPUT
           echo "def_message=${def_message}" >> $GITHUB_OUTPUT
@@ -122,7 +128,7 @@ jobs:
 
       - name: Check defconfig hash
         id: cache-def-hash
-        if: matrix.repo.defcfg && steps.get-def-hash.outputs.def_hash != 'null'
+        if: matrix.repo.defcfg && steps.get-def-hash.outputs.def_hash != ''
         uses: actions/cache@main
         with:
           path: .def-hash
@@ -134,11 +140,11 @@ jobs:
         run: echo ${{ steps.get-hash.outputs.repo_hash }} > .repo-hash
 
       - name: Cache defconfig hash
-        if: matrix.repo.defcfg && steps.get-def-hash.outputs.def_hash != 'null' && steps.cache-def-hash.outputs.cache-hit != 'true'
+        if: matrix.repo.defcfg && steps.get-def-hash.outputs.def_hash != '' && steps.cache-def-hash.outputs.cache-hit != 'true'
         run: echo ${{ steps.get-def-hash.outputs.def_hash }} > .def-hash
 
       - name: Notification for new defconfig
-        if: matrix.repo.defcfg && steps.get-def-hash.outputs.def_hash != 'null' && steps.cache-def-hash.outputs.cache-hit != 'true'
+        if: matrix.repo.defcfg && steps.get-def-hash.outputs.def_hash != '' && steps.cache-def-hash.outputs.cache-hit != 'true'
         uses: dacbd/create-issue-action@main
         with:
           title: "New def-config available for workflow ${{ matrix.repo.name }}"
