@@ -60,7 +60,7 @@ jobs:
                 }
 
                 const workflowName = workflow.name || filename;
-                const match = workflow.env.REPO_URL.match(/github\.com[\/:]([^/]+)\/([^/\s]+?)(?:\.git)?(?:\/.*)?$/);
+                const match = workflow.env.REPO_URL.match(/github\.com[\/ :]([^\/]+)\/([^\/\s]+?)(?:\.git)?(?:\/.*)?$/);
                 const sourceRepo = match ? `${match[1]}/${match[2]}` : null;
                 const repoBranch = workflow.env.REPO_BRANCH;
                 const repoDefcfg = workflow.env && workflow.env.UPDATER_DEFCONFIG ? workflow.env.UPDATER_DEFCONFIG : null;
