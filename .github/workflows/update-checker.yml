@@ -84,6 +84,8 @@ jobs:
 
   check-and-trigger:
     needs: get-repo
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     strategy:
       matrix:
         repo: ${{ fromJson(needs.get-repo.outputs.repo) }}
